@@ -1,0 +1,125 @@
+/**
+ * signalLogic — pure, unit-testable signal-timing maths. No React, no DOM.
+ *
+ * ADAPTIVE TIMING FORMULA
+ * -----------------------
+ * For N lanes with vehicle counts n_i (summed over all vehicle classes):
+ *
+ *   green_i = g_min + (n_i / Σn) * (cycle - N * g_min)      then clamp to [g_min, g_max]
+ *
+ * i.e. every lane first gets the minimum green; the remaining budget
+ * (cycle - N * g_min) is shared proportionally to vehicle density.
+ * If all counts are zero the budget is split equally.
+ *
+ * The yellow intervals sit BETWEEN phases and are not part of a lane's green,
+ * so the green budget available inside one configured cycle time is
+ * (cycle - N * yellowTime). That is the "cycle" used below, which keeps the
+ * real simulated cycle (greens + 4 yellows) equal to the configured cycle time.
+ */
+
+export type LaneId = "North" | "East" | "South" | "West";
+
+/** Fixed rotation order of the phases. */
+export const LANES: LaneId[] = ["North", "East", "South", "West"];
+
+export interface SignalSettings {
+  /** Total intended cycle time in seconds (greens + all yellows). */
+  cycleTime: number;
+  /** Minimum green per lane, seconds. */
+  minGreen: number;
+  /** Maximum green per lane, seconds. */
+  maxGreen: number;
+  /** Yellow interval between phases, seconds. */
+  yellowTime: number;
+}
+
+export interface SignalPlan {
+  greens: Record<LaneId, number>;
+  /** Actual simulated cycle length = Σ greens + N * yellowTime. */
+  cycleLength: number;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+
+/** Green budget available inside the configured cycle time. */
+export function greenBudget(settings: SignalSettings): number {
+  const yellowTotal = settings.yellowTime * LANES.length;
+  const floor = LANES.length * settings.minGreen;
+  return Math.max(settings.cycleTime - yellowTotal, floor);
+}
+
+/**
+ * Adaptive plan: distribute the green budget proportionally to counts.
+ * Counts are expected already smoothed (moving average) by the caller.
+ */
+export function computeAdaptivePlan(
+  counts: Record<LaneId, number>,
+  settings: SignalSettings,
+): SignalPlan {
+  const budget = greenBudget(settings);
+  const n = LANES.map((lane) => Math.max(0, counts[lane] ?? 0));
+  const sum = n.reduce((a, b) => a + b, 0);
+
+  const greens = {} as Record<LaneId, number>;
+  if (sum === 0) {
+    // No traffic anywhere: equal split of the budget.
+    const equal = budget / LANES.length;
+    for (const lane of LANES) greens[lane] = clamp(equal, settings.minGreen, settings.maxGreen);
+  } else {
+    LANES.forEach((lane, i) => {
+      const share = n[i] / sum;
+      const green = settings.minGreen + share * (budget - LANES.length * settings.minGreen);
+      greens[lane] = clamp(green, settings.minGreen, settings.maxGreen);
+    });
+  }
+
+  const cycleLength =
+    LANES.reduce((a, lane) => a + greens[lane], 0) + settings.yellowTime * LANES.length;
+  return { greens, cycleLength };
+}
+
+/** Fixed-time plan: equal green per lane (the baseline for the comparison chart). */
+export function fixedTimePlan(settings: SignalSettings): SignalPlan {
+  const equal = greenBudget(settings) / LANES.length;
+  const greens = {} as Record<LaneId, number>;
+  for (const lane of LANES) greens[lane] = clamp(equal, settings.minGreen, settings.maxGreen);
+  const cycleLength =
+    LANES.reduce((a, lane) => a + greens[lane], 0) + settings.yellowTime * LANES.length;
+  return { greens, cycleLength };
+}
+
+/**
+ * ESTIMATED average waiting time for one lane, in seconds.
+ *
+ * Assumption (clearly labelled "estimated" in the UI): vehicles arrive
+ * uniformly over the cycle. A vehicle arriving during green waits ~0; a
+ * vehicle arriving during red waits on average red/2. Mixing the two:
+ *
+ *   wait ≈ (red / 2) * (red / cycle) = red² / (2 * cycle)
+ *
+ * This ignores queue spillback / saturation flow, which is fine for a
+ * prototype comparison — it is a first-order estimate only.
+ */
+export function estimateAverageWait(green: number, cycleLength: number): number {
+  const red = Math.max(0, cycleLength - green);
+  return (red * red) / (2 * cycleLength);
+}
+
+/** Per-lane estimated waits for a whole plan. */
+export function estimateWaitsForPlan(
+  plan: SignalPlan,
+): Record<LaneId, number> {
+  const waits = {} as Record<LaneId, number>;
+  for (const lane of LANES) waits[lane] = estimateAverageWait(plan.greens[lane], plan.cycleLength);
+  return waits;
+}
+
+/**
+ * Short moving average over the most recent per-sample counts, to avoid
+ * reacting to jitter between consecutive detections.
+ */
+export function movingAverage(samples: number[], windowSize = 3): number {
+  const window = samples.slice(-windowSize);
+  if (window.length === 0) return 0;
+  return window.reduce((a, b) => a + b, 0) / window.length;
+}
