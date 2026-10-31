@@ -69,20 +69,20 @@ export function useDetector(mode: DetectorMode): UseDetectorResult {
   // Periodic health poll so the badge dot reflects the backend connection.
   useEffect(() => {
     if (mode !== "api" || !detectorRef.current) return;
+    let cancelled = false;
     const id = setInterval(() => {
       void detectorRef.current
         ?.health()
         .then((h) => {
-          if (!cancelledRef.current) setHealth(h);
+          if (!cancelled) setHealth(h);
         })
         .catch(() => {
-          if (!cancelledRef.current)
+          if (!cancelled)
             setHealth({ ok: false, model: "unknown", version: "unknown" });
         });
     }, HEALTH_POLL_MS);
-    let cancelledRef = { current: false };
     return () => {
-      cancelledRef.current = true;
+      cancelled = true;
       clearInterval(id);
     };
   }, [mode, detector]);
