@@ -53,7 +53,14 @@ export function useSignalController(
     South: [],
     West: [],
   });
-  historyRef.current = counts;
+
+  // Append the latest counts to each lane's history window.
+  useEffect(() => {
+    for (const lane of LANES) {
+      const previous = historyRef.current[lane] ?? [];
+      historyRef.current[lane] = [...previous, counts[lane] ?? 0].slice(-COUNT_WINDOW);
+    }
+  }, [counts]);
 
   // Plan is recomputed at the start of each cycle; cached between ticks.
   const planRef = useRef<{ cycle: number; plan: SignalPlan } | null>(null);

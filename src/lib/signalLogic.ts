@@ -67,7 +67,7 @@ export function computeAdaptivePlan(
     for (const lane of LANES) greens[lane] = clamp(equal, settings.minGreen, settings.maxGreen);
   } else {
     LANES.forEach((lane, i) => {
-      const share = n[i] / sum;
+      const share = (n[i] ?? 0) / sum;
       const green = settings.minGreen + share * (budget - LANES.length * settings.minGreen);
       greens[lane] = clamp(green, settings.minGreen, settings.maxGreen);
     });
