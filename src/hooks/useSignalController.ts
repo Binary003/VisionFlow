@@ -125,12 +125,23 @@ export function useSignalController(
       planRef.current = { cycle: cycleNumber, plan: getPlan() };
     }
 
-    const active = segments.find((s) => offset >= s.start && offset < s.start + s.duration) ??
+    const active =
+      segments.find((s) => offset >= s.start && offset < s.start + s.duration) ??
       segments[segments.length - 1];
+    if (!active) {
+      return {
+        cycle: 0,
+        activeLane: null,
+        phase: "idle",
+        secondsLeft: 0,
+        laneStates: { North: "red", East: "red", South: "red", West: "red" },
+        plan,
+      };
+    }
 
     const laneStates = {} as Record<LaneId, LaneSignalState>;
     for (const lane of LANES) laneStates[lane] = "red";
-    if (active) laneStates[active.lane] = active.phase;
+    laneStates[active.lane] = active.phase;
 
     const secondsLeft = Math.max(
       0,
@@ -139,8 +150,8 @@ export function useSignalController(
 
     return {
       cycle: cycleNumber + 1,
-      activeLane: active?.lane ?? null,
-      phase: active?.phase ?? "idle",
+      activeLane: active.lane,
+      phase: active.phase,
       secondsLeft,
       laneStates,
       plan,
