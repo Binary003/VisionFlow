@@ -63,7 +63,7 @@ export class BrowserDetector implements VehicleDetector {
     const detections: Detection[] = [];
     for (const p of predictions) {
       if (!KEEP.has(p.class)) continue;
-      const [x, y, width, height] = p.bbox;
+      const [x = 0, y = 0, width = 0, height = 0] = p.bbox;
       detections.push({
         x,
         y,
