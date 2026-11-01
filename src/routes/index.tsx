@@ -52,28 +52,25 @@ function Index() {
 
   const detector = useDetector(mode);
 
-  // One video element per lane (the live view) + one preview per upload card.
-  const videoRefs = useRef<Record<LaneId, HTMLVideoElement | null>>({
-    North: null,
-    East: null,
-    South: null,
-    West: null,
-  });
-  const previewRefs = useRef<Record<LaneId, HTMLVideoElement | null>>({
-    North: null,
-    East: null,
-    South: null,
-    West: null,
-  });
+  // One stable ref per lane (the live view); previews manage themselves.
+  const northVideoRef = useRef<HTMLVideoElement | null>(null);
+  const eastVideoRef = useRef<HTMLVideoElement | null>(null);
+  const southVideoRef = useRef<HTMLVideoElement | null>(null);
+  const westVideoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRefs: Record<LaneId, React.RefObject<HTMLVideoElement | null>> = {
+    North: northVideoRef,
+    East: eastVideoRef,
+    South: southVideoRef,
+    West: westVideoRef,
+  };
 
   // Play / pause every lane video with the global control.
   useEffect(() => {
     for (const lane of LANES) {
-      for (const el of [videoRefs.current[lane], previewRefs.current[lane]]) {
-        if (!el) continue;
-        if (running && el.paused) void el.play().catch(() => undefined);
-        if (!running && !el.paused) el.pause();
-      }
+      const el = videoRefs[lane].current;
+      if (!el) continue;
+      if (running && el.paused) void el.play().catch(() => undefined);
+      if (!running && !el.paused) el.pause();
     }
   }, [running, laneFiles]);
 
