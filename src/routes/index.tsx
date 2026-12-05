@@ -78,7 +78,7 @@ function Index() {
   const north = useLaneDetection(
     "North",
     detector.detector,
-    { current: videoRefs.current.North },
+    videoRefs.North,
     running,
     settings.detectionFps,
     settings.confidenceThreshold,
@@ -86,7 +86,7 @@ function Index() {
   const east = useLaneDetection(
     "East",
     detector.detector,
-    { current: videoRefs.current.East },
+    videoRefs.East,
     running,
     settings.detectionFps,
     settings.confidenceThreshold,
@@ -94,7 +94,7 @@ function Index() {
   const south = useLaneDetection(
     "South",
     detector.detector,
-    { current: videoRefs.current.South },
+    videoRefs.South,
     running,
     settings.detectionFps,
     settings.confidenceThreshold,
@@ -102,7 +102,7 @@ function Index() {
   const west = useLaneDetection(
     "West",
     detector.detector,
-    { current: videoRefs.current.West },
+    videoRefs.West,
     running,
     settings.detectionFps,
     settings.confidenceThreshold,
@@ -278,7 +278,7 @@ function Index() {
                   key={lane}
                   lane={lane}
                   videoUrl={laneFiles[lane]?.url || null}
-                  videoRef={{ current: videoRefs.current[lane] }}
+                  videoRef={videoRefs[lane]}
                   running={running}
                   detections={r.result?.detections ?? []}
                   counts={r.result?.counts ?? null}
