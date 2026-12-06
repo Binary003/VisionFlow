@@ -40,7 +40,7 @@ export function useLaneDetection(
     if (!running || !detector) return;
 
     let cancelled = false;
-    const intervalMs = Math.max(250, Math.round(1000 / fps));
+    const intervalMs = Math.max(1, Math.round(1000 / fps));
 
     const sample = async () => {
       const video = videoRef.current;

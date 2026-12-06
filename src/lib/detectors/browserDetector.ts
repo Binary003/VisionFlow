@@ -25,7 +25,7 @@ const KEEP: ReadonlySet<string> = new Set<string>([
 ]);
 
 /** Low internal floor; the user-facing confidence threshold is applied later. */
-const MIN_SCORE = 0.25;
+const MIN_SCORE = 0.05;
 
 type CocoModel = {
   detect(
@@ -84,6 +84,8 @@ export class BrowserDetector implements VehicleDetector {
       total: detections.length,
       inferenceMs,
       model: { name: "coco-ssd", version: "pretrained" },
+      frameWidth: frame instanceof HTMLVideoElement ? frame.videoWidth : frame.width,
+      frameHeight: frame instanceof HTMLVideoElement ? frame.videoHeight : frame.height,
     };
   }
 

@@ -117,6 +117,13 @@ function Index() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [north.result, east.result, south.result, west.result]);
 
+  const displayedCounts = useMemo(() => {
+    const out = {} as Record<LaneId, number | null>;
+    for (const lane of LANES) out[lane] = laneResults[lane].result?.total ?? null;
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [north.result, east.result, south.result, west.result]);
+
   const signal = useSignalController(counts, settings, running);
 
   const hasAnyVideo = LANES.some((lane) => laneFiles[lane]);
@@ -282,9 +289,11 @@ function Index() {
                   running={running}
                   detections={r.result?.detections ?? []}
                   counts={r.result?.counts ?? null}
-                  total={r.result?.total ?? 0}
+                  total={r.result?.total ?? null}
                   inferenceMs={r.result?.inferenceMs ?? null}
                   modelName={r.result?.model.name ?? null}
+                  frameWidth={r.result?.frameWidth ?? null}
+                  frameHeight={r.result?.frameHeight ?? null}
                   error={r.error}
                   detectorLoading={detector.status === "loading"}
                 />
@@ -303,7 +312,7 @@ function Index() {
             running={running}
           />
           <TimingTable
-            counts={counts}
+            counts={displayedCounts}
             plan={signal.plan}
             laneStates={signal.laneStates}
             activeLane={signal.activeLane}
@@ -315,7 +324,7 @@ function Index() {
 
         {/* 5. Comparison chart */}
         <section className="mt-6">
-          <ComparisonChart counts={counts} settings={settings} />
+          <ComparisonChart counts={displayedCounts} settings={settings} />
         </section>
 
         <footer className="py-8 text-center text-xs text-muted-foreground">

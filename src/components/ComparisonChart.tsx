@@ -16,18 +16,36 @@ import {
 
 import {
   estimateWaitsForPlan,
+  computeAdaptivePlan,
   fixedTimePlan,
+  LANES,
   type LaneId,
   type SignalSettings,
 } from "@/lib/signalLogic";
-import { computeAdaptivePlan } from "@/lib/signalLogic";
 
 interface Props {
-  counts: Record<LaneId, number>;
+  counts: Record<LaneId, number | null>;
   settings: SignalSettings;
 }
 
+function hasAllCounts(
+  counts: Props["counts"],
+): counts is Record<LaneId, number> {
+  return LANES.every((lane) => counts[lane] !== null);
+}
+
 export function ComparisonChart({ counts, settings }: Props) {
+  if (!hasAllCounts(counts)) {
+    return (
+      <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+        <h3 className="text-sm font-semibold">Fixed-time vs adaptive</h3>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Waiting for a detector result from each lane.
+        </p>
+      </div>
+    );
+  }
+
   const adaptive = computeAdaptivePlan(counts, settings);
   const fixed = fixedTimePlan(settings);
   const adaptiveWaits = estimateWaitsForPlan(adaptive);

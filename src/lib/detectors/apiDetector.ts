@@ -18,6 +18,7 @@ import { canvasToBlob, captureFrame } from "../frameCapture";
 import {
   emptyCounts,
   PendingRequestError,
+  VEHICLE_CLASSES,
   type Detection,
   type DetectionResult,
   type DetectorHealth,
@@ -25,21 +26,19 @@ import {
   type VehicleDetector,
 } from "./types";
 
-const VALID_LABELS: ReadonlySet<string> = new Set<string>([
-  "car",
-  "motorcycle",
-  "bus",
-  "truck",
-]);
+const VALID_LABELS: ReadonlySet<string> = new Set<string>(VEHICLE_CLASSES);
 
 export class ApiDetector implements VehicleDetector {
   name = "ML API";
   private pendingLanes = new Set<string>();
+  private readonly baseUrl: string;
 
   constructor(
-    private readonly baseUrl: string,
+    baseUrl: string,
     private readonly timeoutMs = 8000,
-  ) {}
+  ) {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
+  }
 
   /** Nothing to warm up client-side; health() is used for the status badge. */
   async init(): Promise<void> {
@@ -84,78 +83,127 @@ export class ApiDetector implements VehicleDetector {
   ): Promise<DetectionResult> {
     if (this.pendingLanes.has(lane)) throw new PendingRequestError(lane);
 
-    // Build the JPEG payload from either a live video or a captured canvas.
-    let blobPromise: Promise<Blob | null>;
-    if (frame instanceof HTMLVideoElement) {
-      const captured = captureFrame(frame);
-      if (!captured) throw new Error(`no video frame available for lane "${lane}"`);
-      blobPromise = captured.blob;
-    } else {
-      blobPromise = canvasToBlob(frame);
-    }
-
-    const blob = await blobPromise;
-    if (!blob) throw new Error("could not encode frame to JPEG");
-
-    const form = new FormData();
-    form.append("lane", lane);
-    form.append("frame", blob, "frame.jpg");
-
     this.pendingLanes.add(lane);
     try {
+      // Build the JPEG payload from either a live video or a captured canvas.
+      let blobPromise: Promise<Blob | null>;
+      let frameWidth: number;
+      let frameHeight: number;
+      if (frame instanceof HTMLVideoElement) {
+        const captured = captureFrame(frame);
+        if (!captured) throw new Error(`no video frame available for lane "${lane}"`);
+        blobPromise = captured.blob;
+        frameWidth = captured.width;
+        frameHeight = captured.height;
+      } else {
+        blobPromise = canvasToBlob(frame);
+        frameWidth = frame.width;
+        frameHeight = frame.height;
+      }
+
+      const blob = await blobPromise;
+      if (!blob) throw new Error("could not encode frame to JPEG");
+
+      const form = new FormData();
+      form.append("lane", lane);
+      form.append("frame", blob, "frame.jpg");
+
       const res = await this.fetchWithTimeout(`${this.baseUrl}/detect`, {
         method: "POST",
         body: form,
       });
       if (!res.ok) throw new Error(`ML API responded ${res.status}`);
-      return this.parseResponse(await res.json(), lane);
+      return this.parseResponse(await res.json(), lane, frameWidth, frameHeight);
     } finally {
       this.pendingLanes.delete(lane);
     }
   }
 
-  private parseResponse(raw: unknown, lane: string): DetectionResult {
-    const data = raw as {
-      lane?: string;
-      counts?: Partial<Record<VehicleClass, number>>;
-      total?: number;
-      boxes?: Array<{
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-        label: string;
-        confidence: number;
-      }>;
-      inference_ms?: number;
-      model?: { name?: string; version?: string };
-    };
+  private parseResponse(
+    raw: unknown,
+    lane: string,
+    frameWidth: number,
+    frameHeight: number,
+  ): DetectionResult {
+    if (typeof raw !== "object" || raw === null) {
+      throw new Error("ML API returned an invalid detection response");
+    }
+    const data = raw as Record<string, unknown>;
+    const model =
+      typeof data["model"] === "object" && data["model"] !== null
+        ? (data["model"] as Record<string, unknown>)
+        : null;
+    const responseCounts =
+      typeof data["counts"] === "object" && data["counts"] !== null
+        ? (data["counts"] as Record<string, unknown>)
+        : null;
+    const boxes = data["boxes"];
+    if (
+      typeof data["lane"] !== "string" ||
+      typeof data["total"] !== "number" ||
+      typeof data["inference_ms"] !== "number" ||
+      !model ||
+      typeof model["name"] !== "string" ||
+      typeof model["version"] !== "string" ||
+      !responseCounts ||
+      !Array.isArray(boxes)
+    ) {
+      throw new Error("ML API returned an invalid detection response");
+    }
 
-    const detections: Detection[] = (data.boxes ?? [])
-      .filter((b) => VALID_LABELS.has(b.label))
-      .map((b) => ({
-        x: b.x,
-        y: b.y,
-        width: b.width,
-        height: b.height,
-        label: b.label as VehicleClass,
-        confidence: b.confidence,
-      }));
+    const detections: Detection[] = [];
+    for (const value of boxes) {
+      if (typeof value !== "object" || value === null) {
+        throw new Error("ML API returned an invalid detection box");
+      }
+      const box = value as Record<string, unknown>;
+      if (
+        typeof box["x"] !== "number" ||
+        typeof box["y"] !== "number" ||
+        typeof box["width"] !== "number" ||
+        typeof box["height"] !== "number" ||
+        typeof box["label"] !== "string" ||
+        typeof box["confidence"] !== "number"
+      ) {
+        throw new Error("ML API returned an invalid detection box");
+      }
+      if (!VALID_LABELS.has(box["label"])) continue;
+      detections.push({
+        x: box["x"],
+        y: box["y"],
+        width: box["width"],
+        height: box["height"],
+        label: box["label"] as VehicleClass,
+        confidence: box["confidence"],
+      });
+    }
 
-    // Prefer the server's own counts, but stay consistent with the boxes we show.
     const counts = emptyCounts();
     for (const d of detections) counts[d.label] += 1;
+    if (data["total"] !== detections.length) {
+      throw new Error("ML API total does not match its detection boxes");
+    }
+    for (const vehicleClass of Object.keys(counts) as VehicleClass[]) {
+      if (
+        typeof responseCounts[vehicleClass] !== "number" ||
+        responseCounts[vehicleClass] !== counts[vehicleClass]
+      ) {
+        throw new Error("ML API counts do not match its detection boxes");
+      }
+    }
 
     return {
-      lane: data.lane ?? lane,
+      lane: data["lane"] || lane,
       detections,
       counts,
-      total: data.total ?? detections.length,
-      inferenceMs: Math.round(data.inference_ms ?? 0),
+      total: detections.length,
+      inferenceMs: Math.round(data["inference_ms"]),
       model: {
-        name: data.model?.name ?? "yolov8",
-        version: data.model?.version ?? "unknown",
+        name: model["name"],
+        version: model["version"],
       },
+      frameWidth,
+      frameHeight,
     };
   }
 }

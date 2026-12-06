@@ -26,13 +26,18 @@ export function DetectorStatusBadge({
       ? "Loading model…"
       : mode === "api"
         ? mlApiAvailable
-          ? "ML API"
+          ? health?.ok === false
+            ? "ML API unavailable"
+            : "ML API"
           : "ML API (not configured)"
         : "Browser demo";
 
-  const model = health?.model ?? (mode === "api" ? "yolov8" : "coco-ssd");
-  const version = health?.version ?? (mode === "api" ? "finetuned" : "pretrained");
-  const ok = status === "ready" && (health ? health.ok : true);
+  const model = health?.model ?? (mode === "api" ? "unknown" : "coco-ssd");
+  const version = health?.version ?? (mode === "api" ? "unknown" : "pretrained");
+  const unavailable = mode === "api" && health?.ok === false;
+  const ok =
+    status === "ready" &&
+    (mode === "api" ? health?.ok === true : (health?.ok ?? true));
 
   return (
     <button
@@ -47,7 +52,7 @@ export function DetectorStatusBadge({
           "signal-dot",
           status === "loading" && "animate-pulse bg-signal-yellow",
           ok && "bg-signal-green",
-          status === "error" && "bg-signal-red",
+          (status === "error" || unavailable) && "bg-signal-red",
           status === "idle" && "bg-muted-foreground/40",
         )}
       />

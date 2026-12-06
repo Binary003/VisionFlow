@@ -51,9 +51,13 @@ describe("computeAdaptivePlan", () => {
       SETTINGS,
     );
     expect(plan.greens.North).toBe(60); // maxGreen
-    expect(plan.greens.East).toBe(10); // minGreen
-    expect(plan.greens.South).toBe(10);
-    expect(plan.greens.West).toBe(10);
+    expect(plan.greens.East).toBeCloseTo(16, 5);
+    expect(plan.greens.South).toBeCloseTo(16, 5);
+    expect(plan.greens.West).toBeCloseTo(16, 5);
+    expect(Object.values(plan.greens).reduce((sum, green) => sum + green, 0)).toBeCloseTo(
+      108,
+      5,
+    );
   });
 
   it("splits the budget equally when all counts are zero", () => {

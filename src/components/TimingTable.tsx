@@ -7,7 +7,7 @@ import type { LaneSignalState } from "@/hooks/useSignalController";
 import { cn } from "@/lib/utils";
 
 interface Props {
-  counts: Record<LaneId, number>;
+  counts: Record<LaneId, number | null>;
   plan: SignalPlan | null;
   laneStates: Record<LaneId, LaneSignalState>;
   activeLane: LaneId | null;
@@ -66,7 +66,9 @@ export function TimingTable({
           {LANES.map((lane) => (
             <tr key={lane} className="border-t border-border">
               <td className="py-2 font-medium">{lane}</td>
-              <td className="py-2 tabular-nums text-muted-foreground">{counts[lane]}</td>
+              <td className="py-2 tabular-nums text-muted-foreground">
+                {counts[lane] ?? "—"}
+              </td>
               <td className="py-2 tabular-nums">
                 {plan ? plan.greens[lane].toFixed(1) : "—"}
               </td>

@@ -11,8 +11,8 @@ export interface CapturedFrame {
   height: number;
 }
 
-/** Longest edge of the captured frame; keeps upload payloads small. */
-const MAX_EDGE = 640;
+/** Maximum captured width; keeps upload payloads small. */
+const MAX_WIDTH = 640;
 
 /**
  * Draw the current video frame onto a (downscaled) canvas.
@@ -23,7 +23,7 @@ export function captureFrame(video: HTMLVideoElement): CapturedFrame | null {
   const vh = video.videoHeight;
   if (!vw || !vh) return null;
 
-  const scale = Math.min(1, MAX_EDGE / Math.max(vw, vh));
+  const scale = Math.min(1, MAX_WIDTH / vw);
   const width = Math.round(vw * scale);
   const height = Math.round(vh * scale);
 
@@ -35,7 +35,7 @@ export function captureFrame(video: HTMLVideoElement): CapturedFrame | null {
   ctx.drawImage(video, 0, 0, width, height);
 
   const blob = new Promise<Blob | null>((resolve) =>
-    canvas.toBlob((b) => resolve(b), "image/jpeg", 0.8),
+    canvas.toBlob((b) => resolve(b), "image/jpeg", 0.7),
   );
 
   return { canvas, blob, width, height };
@@ -44,6 +44,6 @@ export function captureFrame(video: HTMLVideoElement): CapturedFrame | null {
 /** Capture from an already-captured canvas (used when re-sending frames). */
 export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise((resolve) =>
-    canvas.toBlob((b) => resolve(b), "image/jpeg", 0.8),
+    canvas.toBlob((b) => resolve(b), "image/jpeg", 0.7),
   );
 }

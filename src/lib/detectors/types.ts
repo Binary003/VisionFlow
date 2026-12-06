@@ -40,6 +40,9 @@ export interface DetectionResult {
   total: number;
   inferenceMs: number;
   model: DetectorModel;
+  /** Dimensions of the frame used for detection, in pixels. */
+  frameWidth: number;
+  frameHeight: number;
 }
 
 /** Connection health of a detector backend. */

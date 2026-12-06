@@ -73,6 +73,32 @@ export function computeAdaptivePlan(
     });
   }
 
+  let leftover = budget - LANES.reduce((total, lane) => total + greens[lane], 0);
+  while (leftover > 1e-9) {
+    const eligible = LANES.filter((lane) => greens[lane] < settings.maxGreen - 1e-9);
+    if (eligible.length === 0) break;
+
+    const weightTotal = eligible.reduce(
+      (total, lane) => total + (counts[lane] ?? 0),
+      0,
+    );
+    const shares =
+      weightTotal > 0
+        ? eligible.map((lane) => (counts[lane] ?? 0) / weightTotal)
+        : eligible.map(() => 1 / eligible.length);
+    let distributed = 0;
+    eligible.forEach((lane, index) => {
+      const addition = Math.min(
+        settings.maxGreen - greens[lane],
+        leftover * (shares[index] ?? 0),
+      );
+      greens[lane] += addition;
+      distributed += addition;
+    });
+    if (distributed <= 1e-9) break;
+    leftover -= distributed;
+  }
+
   const cycleLength =
     LANES.reduce((a, lane) => a + greens[lane], 0) + settings.yellowTime * LANES.length;
   return { greens, cycleLength };

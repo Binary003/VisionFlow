@@ -1,24 +1,45 @@
 # Signal Scout Smart Traffic
 
-Implement exactly the screenshot and nothing else
+Standalone traffic-signal control dashboard built with React, TanStack Start,
+and Vite. It can run vehicle detection in the browser or connect to the local
+FastAPI/YOLO service.
 
-This project was built with [Lovable](https://lovable.dev).
+## Requirements
 
-## Build with Lovable
+- Node.js 22.12 or newer
+- Python 3.10 or newer for the optional ML service
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/c1bc1645-cc55-4a25-bb06-6f1ef55d6f64).
+## Run the frontend
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+From the repository root:
 
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+```powershell
+npm install
 npm run dev
+```
+
+Open the local URL printed by Vite. The browser detector works without the ML
+service. To use the API detector, create `.env.local` from `.env.example`, start
+the service below, then choose **ML API** in the app's Settings.
+
+## Run the ML service
+
+Follow the setup instructions in [ml-service/README.md](./ml-service/README.md).
+The frontend expects the API at `http://localhost:8000` by default.
+
+## Production
+
+```powershell
+npm run build
+npm start
+```
+
+The production server listens on port `3000` by default.
+
+## Checks
+
+```powershell
+npm test
+npx tsc --noEmit
+npm run lint
 ```

@@ -44,7 +44,6 @@ export function useSignalController(
   running: boolean,
 ): SignalControllerState {
   const [elapsed, setElapsed] = useState(0); // seconds inside the current cycle
-  const [cycle, setCycle] = useState(0);
 
   // Recent count samples per lane, for the moving average.
   const historyRef = useRef<Record<LaneId, number[]>>({
@@ -63,7 +62,11 @@ export function useSignalController(
   }, [counts]);
 
   // Plan is recomputed at the start of each cycle; cached between ticks.
-  const planRef = useRef<{ cycle: number; plan: SignalPlan } | null>(null);
+  const planRef = useRef<{
+    cycle: number;
+    plan: SignalPlan;
+    settings: SignalSettings;
+  } | null>(null);
 
   const getPlan = useMemo(
     () => (): SignalPlan => {
@@ -79,7 +82,6 @@ export function useSignalController(
   useEffect(() => {
     if (!running) {
       setElapsed(0);
-      setCycle(0);
       planRef.current = null;
       return;
     }
@@ -105,7 +107,25 @@ export function useSignalController(
       };
     }
 
-    const plan = getPlan();
+    const existingPlan = planRef.current;
+    const candidatePlan =
+      existingPlan && existingPlan.settings === settings
+        ? existingPlan.plan
+        : getPlan();
+    const candidateCycleLength =
+      LANES.reduce((total, lane) => total + candidatePlan.greens[lane], 0) +
+      settings.yellowTime * LANES.length;
+    const cycleLength = Math.max(candidateCycleLength, 1);
+    const cycleNumber = Math.floor(elapsed / cycleLength);
+    const cachedCycle = planRef.current;
+    if (
+      cachedCycle === null ||
+      cachedCycle.settings !== settings ||
+      cachedCycle.cycle !== cycleNumber
+    ) {
+      planRef.current = { cycle: cycleNumber, plan: getPlan(), settings };
+    }
+    const plan = planRef.current?.plan ?? getPlan();
     const segments: Segment[] = [];
     let cursor = 0;
     for (const lane of LANES) {
@@ -114,16 +134,8 @@ export function useSignalController(
       segments.push({ lane, phase: "yellow", start: cursor, duration: settings.yellowTime });
       cursor += settings.yellowTime;
     }
-    const cycleLength = Math.max(cursor, 1);
-    const cycleNumber = Math.floor(elapsed / cycleLength);
-    let offset = elapsed % cycleLength;
-
-    // Recompute the plan at the start of each new cycle (effect happens
-    // naturally: getPlan() reads the latest smoothed counts every tick, and
-    // planRef documents that intent for future async plan freezing).
-    if (planRef.current?.cycle !== cycleNumber) {
-      planRef.current = { cycle: cycleNumber, plan: getPlan() };
-    }
+    const actualCycleLength = Math.max(cursor, 1);
+    const offset = elapsed % actualCycleLength;
 
     const active =
       segments.find((s) => offset >= s.start && offset < s.start + s.duration) ??
@@ -157,7 +169,7 @@ export function useSignalController(
       plan,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elapsed, running, getPlan, settings.yellowTime]);
+  }, [elapsed, running, getPlan, settings]);
 
   return state;
 }

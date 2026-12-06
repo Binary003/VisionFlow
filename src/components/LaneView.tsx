@@ -15,9 +15,11 @@ interface Props {
   running: boolean;
   detections: Detection[];
   counts: Record<VehicleClass, number> | null;
-  total: number;
+  total: number | null;
   inferenceMs: number | null;
   modelName: string | null;
+  frameWidth: number | null;
+  frameHeight: number | null;
   error: string | null;
   detectorLoading: boolean;
 }
@@ -40,43 +42,58 @@ export function LaneView({
   total,
   inferenceMs,
   modelName,
+  frameWidth,
+  frameHeight,
   error,
   detectorLoading,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Draw the overlay: sized to the video's intrinsic resolution so the
-  // detection coordinates (pixels in the analysed frame) line up 1:1.
+  // Match object-fit: cover so boxes remain aligned for downscaled frames.
   useEffect(() => {
     const canvas = canvasRef.current;
     const video = videoRef.current;
     if (!canvas || !video) return;
 
-    const vw = video.videoWidth || 640;
-    const vh = video.videoHeight || 360;
-    if (canvas.width !== vw || canvas.height !== vh) {
-      canvas.width = vw;
-      canvas.height = vh;
-    }
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const draw = () => {
+      const bounds = canvas.getBoundingClientRect();
+      const width = frameWidth || video.videoWidth || 640;
+      const height = frameHeight || video.videoHeight || 360;
+      const scale = Math.max(bounds.width / width, bounds.height / height);
+      const offsetX = (bounds.width - width * scale) / 2;
+      const offsetY = (bounds.height - height * scale) / 2;
+      const pixelRatio = window.devicePixelRatio || 1;
+      canvas.width = Math.round(bounds.width * pixelRatio);
+      canvas.height = Math.round(bounds.height * pixelRatio);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      ctx.clearRect(0, 0, bounds.width, bounds.height);
 
-    for (const d of detections) {
-      ctx.strokeStyle = CLASS_COLORS[d.label];
-      ctx.lineWidth = 2;
-      ctx.strokeRect(d.x, d.y, d.width, d.height);
+      for (const d of detections) {
+        ctx.strokeStyle = CLASS_COLORS[d.label];
+        ctx.lineWidth = 2;
+        const x = offsetX + d.x * scale;
+        const y = offsetY + d.y * scale;
+        const boxWidth = d.width * scale;
+        const boxHeight = d.height * scale;
+        ctx.strokeRect(x, y, boxWidth, boxHeight);
 
-      const label = `${d.label} ${(d.confidence * 100).toFixed(0)}%`;
-      ctx.font = "12px 'IBM Plex Sans', sans-serif";
-      const tw = ctx.measureText(label).width + 8;
-      const ty = d.y > 20 ? d.y - 16 : d.y + 2;
-      ctx.fillStyle = CLASS_COLORS[d.label];
-      ctx.fillRect(d.x, ty, tw, 16);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(label, d.x + 4, ty + 12);
-    }
-  }, [detections, videoRef]);
+        const label = `${d.label} ${(d.confidence * 100).toFixed(0)}%`;
+        ctx.font = "12px 'IBM Plex Sans', sans-serif";
+        const tw = ctx.measureText(label).width + 8;
+        const ty = y > 20 ? y - 16 : y + 2;
+        ctx.fillStyle = CLASS_COLORS[d.label];
+        ctx.fillRect(x, ty, tw, 16);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(label, x + 4, ty + 12);
+      }
+    };
+
+    draw();
+    window.addEventListener("resize", draw);
+    return () => window.removeEventListener("resize", draw);
+  }, [detections, frameWidth, frameHeight, videoRef]);
 
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -127,11 +144,11 @@ export function LaneView({
                 : "bg-muted text-muted-foreground",
             )}
           >
-            {cls}: {counts ? counts[cls] : 0}
+            {            cls}: {counts ? counts[cls] : "—"}
           </span>
         ))}
         <span className="ml-auto rounded-md bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
-          total: {total}
+          total: {total ?? "—"}
         </span>
       </div>
     </div>
